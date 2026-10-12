@@ -8,6 +8,27 @@
 
 * {
   box-sizing: border-box;
+  /* Slim accent scrollbar on any scrolling panel (the editor's stays hidden). */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(181, 98, 74, 0.35) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(181, 98, 74, 0.35);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
 }
 
 html,
