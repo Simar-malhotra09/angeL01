@@ -76,6 +76,7 @@ export interface EditorCallbacks {
   onChange: (text: string) => void;
   onUpdate: (update: ViewUpdate) => void;
   getTitle: () => string;
+  editHighlightNote: (highlight: Highlight) => void;
 }
 
 export function createEditor(
@@ -100,7 +101,10 @@ export function createEditor(
     }
   });
 
-  const paletteEntries = createPaletteCommands(fileInput);
+  const paletteEntries = createPaletteCommands(
+    fileInput,
+    callbacks.editHighlightNote,
+  );
   const allPaletteCommands: PaletteCommand[] = paletteEntries.flatMap((entry) =>
     "commands" in entry ? entry.commands : [entry],
   );

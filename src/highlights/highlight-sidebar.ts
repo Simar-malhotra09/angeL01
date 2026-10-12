@@ -19,6 +19,7 @@ const SNIPPET_MAX_LENGTH = 90;
 
 export interface HighlightSidebar {
   update: () => void;
+  editNote: (highlight: Highlight) => void;
 }
 
 function truncate(text: string): string {
@@ -43,19 +44,26 @@ export function createHighlightSidebar(container: HTMLElement, view: EditorView)
   }
 
   function startNoteEdit(card: HTMLElement, highlight: Highlight): void {
-    const input = document.createElement("input");
-    input.type = "text";
+    const input = document.createElement("textarea");
     input.className = "highlight-card-note-input";
+    input.rows = 1;
     input.value = highlight.note ?? "";
     input.placeholder = "Add a note…";
+    // Grow with the wrapped text instead of scrolling it out of view.
+    const grow = (): void => {
+      input.style.height = "auto";
+      input.style.height = `${input.scrollHeight}px`;
+    };
+    input.addEventListener("input", grow);
     const body = card.querySelector(".highlight-card-snippet, .highlight-card-note");
     body?.replaceWith(input);
+    grow();
     input.focus();
 
     let cancelled = false;
     input.addEventListener("click", (event) => event.stopPropagation());
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
+      if (event.key === "Enter" && !event.shiftKey) {
         commitNote(highlight.id, input.value);
       } else if (event.key === "Escape") {
         cancelled = true;
@@ -71,9 +79,24 @@ export function createHighlightSidebar(container: HTMLElement, view: EditorView)
     });
   }
 
+  function editNote(highlight: Highlight): void {
+    let card = container.querySelector<HTMLElement>(
+      `[data-highlight-id="${highlight.id}"]`,
+    );
+    if (!card) {
+      card = createCard(highlight);
+      const coords = view.coordsAtPos(highlight.from);
+      const topBound = window.innerHeight * (TOP_BOUND_VH / 100);
+      card.style.top = `${Math.max(coords?.top ?? topBound, topBound)}px`;
+      container.appendChild(card);
+    }
+    startNoteEdit(card, highlight);
+  }
+
   function createCard(highlight: Highlight): HTMLElement {
     const card = document.createElement("div");
     card.className = "highlight-card";
+    card.dataset.highlightId = highlight.id;
 
     const label = document.createElement("span");
     label.className = "highlight-card-label";
@@ -165,5 +188,5 @@ export function createHighlightSidebar(container: HTMLElement, view: EditorView)
   render();
   onHighlightCardLayoutChange(render);
 
-  return { update: render };
+  return { update: render, editNote };
 }

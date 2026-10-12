@@ -109,6 +109,9 @@ async function main(): Promise<void> {
         const title = docTitleEl.value.trim();
         return title.length > 0 ? title : "untitled";
       },
+      editHighlightNote: (highlight) => {
+        highlightSidebar?.editNote(highlight);
+      },
     },
   );
 

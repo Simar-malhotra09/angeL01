@@ -709,6 +709,7 @@ body {
   font-size: 12px;
   line-height: 1.4;
   color: var(--fg);
+  white-space: pre-wrap;
 }
 
 .highlight-card-note-input {
@@ -725,6 +726,8 @@ body {
   color: var(--fg);
   caret-color: var(--accent);
   outline: none;
+  resize: none;
+  overflow: hidden;
 }
 
 .highlight-card-note-input:focus {

@@ -16,6 +16,7 @@ import {
   addHighlightEffect,
   findHighlightAt,
   removeHighlightEffect,
+  type Highlight,
 } from "../highlights/highlight-field";
 
 export interface PaletteCommand {
@@ -59,7 +60,9 @@ const removeHighlight: Command = (view) => {
   return true;
 };
 
-function highlightPaletteCommands(): PaletteCommand[] {
+function highlightPaletteCommands(
+  editNote: (highlight: Highlight) => void,
+): PaletteCommand[] {
   const bucketCommands = BUCKETS.map((bucket, index) => ({
     id: `highlight-${bucket.id}`,
     label: `Highlight: ${bucket.label}`,
@@ -75,6 +78,22 @@ function highlightPaletteCommands(): PaletteCommand[] {
       run: removeHighlight,
     },
     {
+      id: "highlight-note",
+      label: "Note on Highlight",
+      keys: "Mod-Alt-Shift-n",
+      run: (view) => {
+        const highlight = findHighlightAt(
+          view.state,
+          view.state.selection.main.head,
+        );
+        if (!highlight) {
+          return false;
+        }
+        editNote(highlight);
+        return true;
+      },
+    },
+    {
       id: "highlight-layout-toggle",
       label: "Toggle Sticky Cards",
       keys: "Mod-Alt-Shift-s",
@@ -88,6 +107,7 @@ function highlightPaletteCommands(): PaletteCommand[] {
 
 export function createPaletteCommands(
   fileInput: HTMLInputElement,
+  editNote: (highlight: Highlight) => void,
 ): (PaletteCommand | PaletteTab)[] {
   return [
     { id: "bold", label: "Bold", keys: "Mod-b", run: toggleBold },
@@ -144,6 +164,6 @@ export function createPaletteCommands(
         return true;
       },
     },
-    { label: "Highlights", commands: highlightPaletteCommands() },
+    { label: "Highlights", commands: highlightPaletteCommands(editNote) },
   ];
 }
