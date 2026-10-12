@@ -237,6 +237,18 @@ export function createEditor(
     });
   });
 
+  // Vim yank goes to the internal registers only; mirror it to the system
+  // clipboard (vim's clipboard=unnamed). Deletes/changes stay internal.
+  // ponytail: yanks only, "_y and named-register appends handled via the unnamed register
+  const registerController = Vim.getRegisterController();
+  const pushText = registerController.pushText.bind(registerController);
+  registerController.pushText = (registerName, operator, text, linewise, blockwise) => {
+    pushText(registerName, operator, text, linewise, blockwise);
+    if (operator === "yank" && registerName !== "_") {
+      void navigator.clipboard.writeText(registerController.unnamedRegister.toString());
+    }
+  };
+
   // Move j/k one document line at a time. The built-in moveByLines resolves
   // the target by screen pixels via CodeMirror's moveVertically, which gets
   // lost between tall block widgets (inline images): k from an image line
