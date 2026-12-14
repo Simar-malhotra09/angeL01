@@ -10,8 +10,7 @@ import {
   type TypstSnippetMode,
   type TypstSwap,
 } from "./typst/extract";
-import { fetchTypstSvg } from "./typst/client";
-import { scaleSvgToText } from "./typst/svg-size";
+import { fetchTypstHtml } from "./typst/client";
 
 const IMAGE_REF_RE = /!\[[^\]]*\]\(image:([a-zA-Z0-9-]+)\)/g;
 
@@ -161,19 +160,17 @@ rt {
   color: #6b675c;
 }
 
-.typst-inline svg {
-  height: 1.05em;
-  width: auto;
-  vertical-align: -0.2em;
+.typst-inline math {
+  vertical-align: baseline;
 }
 .typst-display {
   margin: 1em 0;
   text-align: center;
 }
-.typst-display svg,
-.typst-doc svg {
+.typst-display math[display="block"] {
+  display: inline-block;
   max-width: 100%;
-  height: auto;
+  overflow-x: auto;
 }
 .typst-doc {
   margin: 1em 0;
@@ -190,8 +187,8 @@ rt {
 }
 
 .x-image-block img,
-.typst-display svg,
-.typst-doc svg {
+.typst-display math,
+.typst-doc math {
   cursor: zoom-in;
 }
 .x-lightbox {
@@ -207,7 +204,7 @@ rt {
   display: flex;
 }
 .x-lightbox img,
-.x-lightbox svg {
+.x-lightbox math {
   background: #faf8f4;
   padding: 10px;
   border-radius: 6px;
@@ -277,14 +274,20 @@ function renderToc(headings: readonly TocHeading[]): string {
   return `<nav class="x-toc">\n${links}\n</nav>`;
 }
 
-export function buildHtmlDocument(title: string, bodyHtml: string, tocHtml: string, rawText: string): string {
+export function buildHtmlDocument(
+  title: string,
+  bodyHtml: string,
+  tocHtml: string,
+  rawText: string,
+  typstCss: string,
+): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtml(title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>${PAGE_STYLES}</style>
+<style>${PAGE_STYLES}\n${typstCss}</style>
 </head>
 <body>
 ${tocHtml}
@@ -320,30 +323,35 @@ document.getElementById("x-copy-btn").addEventListener("click", function (event)
     }
   });
   document
-    .querySelectorAll(".x-image-block img, .typst-display svg, .typst-doc svg")
+    .querySelectorAll(".x-image-block img, .typst-display math, .typst-doc math")
     .forEach(function (el) {
       el.addEventListener("click", function () {
         var w;
         var h;
-        if (el.tagName === "svg") {
-          var box = el.viewBox && el.viewBox.baseVal;
-          if (!box || !box.width) {
-            return;
-          }
-          w = box.width;
-          h = box.height;
-        } else {
+        if (el.tagName === "IMG") {
           w = el.naturalWidth;
           h = el.naturalHeight;
           if (!w) {
             return;
           }
+        } else {
+          var rect = el.getBoundingClientRect();
+          w = rect.width;
+          h = rect.height;
+          if (!w || !h) {
+            return;
+          }
         }
         var scale = Math.min((window.innerWidth * 0.94) / w, (window.innerHeight * 0.9) / h);
         var clone = el.cloneNode(true);
-        clone.style.width = Math.floor(w * scale) + "px";
-        clone.style.height = Math.floor(h * scale) + "px";
-        clone.style.maxWidth = "none";
+        if (el.tagName === "IMG") {
+          clone.style.width = Math.floor(w * scale) + "px";
+          clone.style.height = Math.floor(h * scale) + "px";
+          clone.style.maxWidth = "none";
+        } else {
+          clone.style.fontSize =
+            Math.floor(parseFloat(getComputedStyle(el).fontSize) * scale) + "px";
+        }
         closeZoom();
         overlay.appendChild(clone);
         overlay.classList.add("open");
@@ -366,20 +374,32 @@ function downloadHtmlFile(filename: string, html: string): void {
   URL.revokeObjectURL(url);
 }
 
-async function renderTypstSnippet(token: string, mode: TypstSnippetMode, src: string): Promise<TypstSwap> {
-  const result = await fetchTypstSvg(src, mode);
+interface RenderedTypstSnippet {
+  swap: TypstSwap;
+  css: string;
+}
+
+async function renderTypstSnippet(
+  token: string,
+  mode: TypstSnippetMode,
+  src: string,
+): Promise<RenderedTypstSnippet> {
+  const result = await fetchTypstHtml(src, mode);
   if (!result.ok) {
     return {
-      token,
-      html: `<pre class="typst-error">${escapeHtml(result.body)}</pre>`,
+      swap: { token, html: `<pre class="typst-error">${escapeHtml(result.body)}</pre>` },
+      css: "",
     };
   }
-  const svg = scaleSvgToText(result.body, mode);
+  const html = result.body;
   if (mode === "inline") {
-    return { token, html: `<span class="typst-inline">${svg}</span>` };
+    return {
+      swap: { token, html: `<span class="typst-inline">${html}</span>` },
+      css: result.css,
+    };
   }
   const cls = mode === "display" ? "typst-display" : "typst-doc";
-  return { token, html: `<div class="${cls}">${svg}</div>` };
+  return { swap: { token, html: `<div class="${cls}">${html}</div>` }, css: result.css };
 }
 
 export async function exportDocumentAsHtml(view: EditorView, title: string): Promise<void> {
@@ -387,8 +407,13 @@ export async function exportDocumentAsHtml(view: EditorView, title: string): Pro
   const { template: fencedTemplate, blocks: codeBlocks } = extractCodeBlocks(doc);
   const { template, snippets } = extractTypstSnippets(fencedTemplate);
   const swaps: TypstSwap[] = [];
+  const typstCss = new Set<string>();
   for (const snippet of snippets) {
-    swaps.push(await renderTypstSnippet(snippet.token, snippet.mode, snippet.src));
+    const rendered = await renderTypstSnippet(snippet.token, snippet.mode, snippet.src);
+    swaps.push(rendered.swap);
+    if (rendered.css.length > 0) {
+      typstCss.add(rendered.css);
+    }
   }
   const highlighted = new Map<string, string>();
   for (const block of codeBlocks) {
@@ -401,5 +426,14 @@ export async function exportDocumentAsHtml(view: EditorView, title: string): Pro
   const { html: bodyHtml, headings } = renderMarkdownToHtml(template, (id) => imageDataUrls.get(id) ?? null);
   const substituted = substituteCodeBlocks(substituteTypst(bodyHtml, swaps), codeBlocks, highlighted);
   const filename = `${slugify(title)}.html`;
-  downloadHtmlFile(filename, buildHtmlDocument(title, substituted, renderToc(headings), doc));
+  downloadHtmlFile(
+    filename,
+    buildHtmlDocument(
+      title,
+      substituted,
+      renderToc(headings),
+      doc,
+      Array.from(typstCss).join("\n"),
+    ),
+  );
 }

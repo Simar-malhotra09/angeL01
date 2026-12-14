@@ -16,7 +16,7 @@ That is it.
 - :w initiates explicit write to sqlite db.
 - :wq/:q writes and goes back to homepage.
 - Export as HTML with most of the functionality included.
-- Typst in posts (rendered to SVG on HTML export, needs `typst` installed):
+- Typst in posts (rendered as MathML in previews and HTML export, needs Typst 0.15+ installed; its HTML export is experimental):
   - `$ ... $` for math inline in a sentence
   - `$$ ... $$` for a centred math block
   - ` ```typst ` blocks for full Typst excerpts

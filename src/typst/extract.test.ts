@@ -56,10 +56,10 @@ test("doc with no snippets is unchanged", () => {
 test("substitute swaps a lone paragraph token and an inline token", () => {
   const html = "<h1>Title</h1>\n<p>@tt0@</p>\n<p>see @tt1@ here</p>";
   const result = substituteTypst(html, [
-    { token: "@tt0@", html: '<div class="typst-display"><svg></svg></div>' },
-    { token: "@tt1@", html: '<span class="typst-inline"><svg></svg></span>' },
+    { token: "@tt0@", html: '<div class="typst-display"><math></math></div>' },
+    { token: "@tt1@", html: '<span class="typst-inline"><math></math></span>' },
   ]);
   expect(result).toBe(
-    '<h1>Title</h1>\n<div class="typst-display"><svg></svg></div>\n<p>see <span class="typst-inline"><svg></svg></span> here</p>',
+    '<h1>Title</h1>\n<div class="typst-display"><math></math></div>\n<p>see <span class="typst-inline"><math></math></span> here</p>',
   );
 });

@@ -7,6 +7,7 @@ import type { TypstDiagnostic } from "./diagnostics";
 export interface CachedPreview {
   readonly ok: boolean;
   readonly body: string;
+  readonly css: string;
   readonly at: number;
   readonly diagnostics?: readonly TypstDiagnostic[];
 }

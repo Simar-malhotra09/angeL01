@@ -18,7 +18,8 @@ import {
 
 export interface TypstCompileOk {
   ok: true;
-  svg: string;
+  html: string;
+  css: string;
 }
 
 export interface TypstCompileErr {
@@ -61,6 +62,31 @@ export function buildTypstSource(src: string, mode: TypstSnippetMode): string {
   return `${PAGE_PREAMBLE}${src}`;
 }
 
+interface TypstHtmlParts {
+  html: string;
+  css: string;
+}
+
+function extractHtmlParts(
+  document: string,
+  mode: TypstSnippetMode,
+): TypstHtmlParts | null {
+  const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(document)?.[1];
+  const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(document)?.[1];
+  if (head === undefined || body === undefined) {
+    return null;
+  }
+  const styles = Array.from(
+    head.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi),
+    (match) => match[1] ?? "",
+  );
+  const html =
+    mode === "inline"
+      ? body.replace(/^\s*<p>([\s\S]*)<\/p>\s*$/, "$1")
+      : body;
+  return { html, css: styles.join("\n") };
+}
+
 export async function compileTypst(
   src: string,
   mode: TypstSnippetMode,
@@ -79,9 +105,13 @@ export async function compileTypst(
     .update("\0")
     .update(src)
     .digest("hex");
-  const svgPath = join(CACHE_DIR, `${hash}.svg`);
-  if (existsSync(svgPath)) {
-    return { ok: true, svg: readFileSync(svgPath, "utf8") };
+  const htmlPath = join(CACHE_DIR, `${hash}.html`);
+  if (existsSync(htmlPath)) {
+    const cached = extractHtmlParts(readFileSync(htmlPath, "utf8"), mode);
+    if (cached !== null) {
+      return { ok: true, ...cached };
+    }
+    unlinkSync(htmlPath);
   }
 
   mkdirSync(CACHE_DIR, { recursive: true });
@@ -103,11 +133,13 @@ export async function compileTypst(
       bin,
       "compile",
       "--format",
-      "svg",
+      "html",
+      "--features",
+      "html",
       "--diagnostic-format",
       "human",
       typPath,
-      svgPath,
+      htmlPath,
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
@@ -116,7 +148,7 @@ export async function compileTypst(
     new Response(proc.stderr).text(),
   ]);
 
-  if (exitCode !== 0 || !existsSync(svgPath)) {
+  if (exitCode !== 0 || !existsSync(htmlPath)) {
     unlinkSync(typPath);
     const diagnostics = parseTypstDiagnostics(stderr, src, mode);
     const errorsOnly = diagnostics.filter(
@@ -138,5 +170,13 @@ export async function compileTypst(
   }
 
   unlinkSync(typPath);
-  return { ok: true, svg: readFileSync(svgPath, "utf8") };
+  const parts = extractHtmlParts(readFileSync(htmlPath, "utf8"), mode);
+  if (parts === null) {
+    return {
+      ok: false,
+      detail: "Typst HTML output was missing a head or body element",
+      diagnostics: [],
+    };
+  }
+  return { ok: true, ...parts };
 }

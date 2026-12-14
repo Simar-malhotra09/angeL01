@@ -16,8 +16,7 @@ import {
   type TypstMarker,
   type TypstSnippetMode,
 } from "../typst/extract";
-import { fetchTypstSvg } from "../typst/client";
-import { scaleSvgForPreview } from "../typst/svg-size";
+import { fetchTypstHtml } from "../typst/client";
 import {
   TYPST_PAGE_PREAMBLE,
   type TypstDiagnostic,
@@ -37,15 +36,26 @@ type PreviewEntry = CachedPreview;
 
 const previewCache = new Map<string, PreviewEntry>();
 const pending = new Map<string, Promise<PreviewEntry>>();
+const mathmlStyles = new Map<string, HTMLStyleElement>();
 
 function cacheKey(mode: TypstSnippetMode, src: string): string {
   return `${mode}:${src}`;
 }
 
-// Key for the cache that survives reloads. Folded-in preamble so stale svgs
-// invalidate when the wrapping source changes, matching the server's cache.
+// Key for the cache that survives reloads. Include the renderer version and
+// preamble so stale MathML invalidates when its wrapping source changes.
 function persistKey(key: string): string {
-  return `${TYPST_PAGE_PREAMBLE}${key}`;
+  return `mathml-0.15:${TYPST_PAGE_PREAMBLE}${key}`;
+}
+
+function installMathmlStyles(css: string): void {
+  if (mathmlStyles.has(css)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.appendChild(style);
+  mathmlStyles.set(css, style);
 }
 
 async function compileSnippet(
@@ -71,10 +81,11 @@ async function compileSnippet(
     } catch {
       // indexeddb unavailable (e.g. private mode) — just compile instead
     }
-    const result = await fetchTypstSvg(src, mode);
+    const result = await fetchTypstHtml(src, mode);
     const entry: PreviewEntry = {
       ok: result.ok,
       body: result.body,
+      css: result.css,
       at: result.at,
       ...(result.diagnostics !== undefined
         ? { diagnostics: result.diagnostics }
@@ -180,7 +191,6 @@ function fillTip(
   badge: HTMLElement,
   tip: HTMLElement,
   entry: PreviewEntry,
-  mode: TypstSnippetMode,
   src: string,
 ): void {
   tip.textContent = "";
@@ -192,8 +202,9 @@ function fillTip(
 
   if (entry.ok) {
     const holder = document.createElement("span");
-    holder.className = "cm-typst-preview-svg";
-    holder.innerHTML = scaleSvgForPreview(entry.body, mode);
+    holder.className = "cm-typst-preview-mathml";
+    installMathmlStyles(entry.css);
+    holder.innerHTML = entry.body;
     tip.appendChild(holder);
   } else if (entry.diagnostics !== undefined && entry.diagnostics.length > 0) {
     const srcLines = src.split("\n");
@@ -238,12 +249,12 @@ class TypstPreviewWidget extends WidgetType {
     const key = this.marker.key;
     const cached = previewCache.get(key);
     if (cached !== undefined) {
-      fillTip(badge, tip, cached, this.marker.mode, this.marker.src);
+      fillTip(badge, tip, cached, this.marker.src);
     } else {
       tip.textContent = "compiling\u2026";
       void compileSnippet(this.marker.src, this.marker.mode).then((entry) => {
         if (badge.isConnected) {
-          fillTip(badge, tip, entry, this.marker.mode, this.marker.src);
+          fillTip(badge, tip, entry, this.marker.src);
         }
       });
     }
@@ -335,7 +346,7 @@ const typstPreviewTheme: Extension = EditorView.baseTheme({
   ".cm-typst-preview:hover .cm-typst-preview-tip": {
     display: "block",
   },
-  ".cm-typst-preview-svg svg": {
+  ".cm-typst-preview-mathml math[display='block']": {
     display: "block",
   },
   ".cm-typst-preview-error": {

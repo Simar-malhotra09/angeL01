@@ -177,7 +177,7 @@ const server = Bun.serve({
         return Response.json({ ok: true });
       },
     },
-    "/api/typst-svg": {
+    "/api/typst-html": {
       POST: async (req) => {
         const body = (await req.json()) as { src?: unknown; mode?: unknown };
         const mode = body.mode;
@@ -199,9 +199,7 @@ const server = Bun.serve({
             { status: 422 },
           );
         }
-        return new Response(result.svg, {
-          headers: { "content-type": "image/svg+xml" },
-        });
+        return Response.json({ html: result.html, css: result.css });
       },
     },
     "/api/romaji": {
