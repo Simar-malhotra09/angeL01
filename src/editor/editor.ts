@@ -31,6 +31,12 @@ import {
 import { urlHoverTooltip, findLinkAt, findAnchorTarget } from "../tooltip/url-tooltip";
 import { isInternalLink } from "../markdown/links";
 import { markdownDecorations } from "./formatting-decorations";
+import {
+  dropdownExtension,
+  jumpPastDropdownAtCursor,
+  returnToDropdownLabel,
+  toggleDropdownAtCursor,
+} from "./dropdowns";
 import { imageHoverTooltip } from "../tooltip/image-tooltip";
 import { imageEmbed } from "./image-embed";
 import {
@@ -267,8 +273,36 @@ export function createEditor(
   }, {});
 
   const extensions: Extension[] = [
+    Prec.highest(
+      EditorView.domEventHandlers({
+        keydown: (event, keyView) => {
+          if (
+            !event.shiftKey ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            getCM(keyView)?.state.vim?.insertMode
+          ) {
+            return false;
+          }
+          const key = event.key.toLowerCase();
+          if (key === "j" && jumpPastDropdownAtCursor(keyView)) {
+            return true;
+          }
+          if (key === "k" && returnToDropdownLabel(keyView)) {
+            return true;
+          }
+          return false;
+        },
+      }),
+    ),
     vim(),
     history(),
+    Prec.high(
+      keymap.of([
+        { key: "Tab", run: toggleDropdownAtCursor },
+      ]),
+    ),
     keymap.of([
       ...allPaletteCommands.map((command) => ({
         key: command.keys,
@@ -328,6 +362,7 @@ export function createEditor(
     imageHoverTooltip,
     ...codeBlockExtensions,
     markdownDecorations,
+    dropdownExtension,
     imageEmbed,
     typstPreviewExtension,
     highlightField,

@@ -1,5 +1,6 @@
 import { parseHeading } from "./headings";
 import { LINK_RE, HeadingSlugger, isInternalLink, slugify } from "./links";
+import { findDropdownBlocks } from "./dropdowns";
 
 export type ImageResolver = (imageId: string) => string | null;
 
@@ -161,36 +162,52 @@ function renderLineInline(lineText: string, resolveImage: ImageResolver): string
 }
 
 export function renderMarkdownToHtml(doc: string, resolveImage: ImageResolver): RenderedMarkdown {
-  const blocks: string[] = [];
   const headings: TocHeading[] = [];
   const slugger = new HeadingSlugger();
+  const lines = doc.split("\n");
+  const dropdowns = new Map(
+    findDropdownBlocks(doc).map((dropdown) => [dropdown.openLine, dropdown]),
+  );
 
-  for (const lineText of doc.split("\n")) {
+  const renderLine = (lineText: string): string => {
     const heading = parseHeading(lineText);
     if (heading !== null) {
       const plainText = stripInlineMarkdown(heading.text);
       const slug = slugger.slugFor(plainText);
 
       headings.push({ level: heading.level, text: plainText, slug });
-      blocks.push(
-        `<h${heading.level} id="${slug}">${renderLineInline(heading.text, resolveImage)}</h${heading.level}>`,
-      );
-      continue;
+      return `<h${heading.level} id="${slug}">${renderLineInline(heading.text, resolveImage)}</h${heading.level}>`;
     }
 
     const blockImage = BLOCK_IMAGE_RE.exec(lineText.trim());
     if (blockImage !== null) {
-      blocks.push(renderBlockImage(blockImage[1]!, resolveImage(blockImage[2]!)));
-      continue;
+      return renderBlockImage(blockImage[1]!, resolveImage(blockImage[2]!));
     }
 
     if (lineText.trim().length === 0) {
-      blocks.push("<p><br></p>");
-      continue;
+      return "<p><br></p>";
     }
 
-    blocks.push(`<p>${renderLineInline(lineText, resolveImage)}</p>`);
-  }
+    return `<p>${renderLineInline(lineText, resolveImage)}</p>`;
+  };
 
-  return { html: blocks.join("\n"), headings };
+  const renderRange = (from: number, to: number): string => {
+    const blocks: string[] = [];
+    let line = from;
+    while (line < to) {
+      const dropdown = dropdowns.get(line);
+      if (dropdown !== undefined && dropdown.closeLine < to) {
+        const summary = renderLineInline(dropdown.label, resolveImage);
+        const contents = renderRange(line + 1, dropdown.closeLine);
+        blocks.push(`<details><summary>${summary}</summary><div>${contents}</div></details>`);
+        line = dropdown.closeLine + 1;
+        continue;
+      }
+      blocks.push(renderLine(lines[line] ?? ""));
+      line += 1;
+    }
+    return blocks.join("\n");
+  };
+
+  return { html: renderRange(0, lines.length), headings };
 }

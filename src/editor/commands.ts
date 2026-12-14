@@ -9,6 +9,7 @@ import {
   toggleCodeBlock,
 } from "./formatting-commands";
 import { encloseSelection } from "./enclose-command";
+import { dropdownFromLine } from "./dropdown-command";
 import { annotateRomaji } from "./romaji-command";
 import { BUCKETS, type BucketId } from "../highlights/buckets";
 import { toggleHighlightCardLayout } from "../highlights/card-layout";
@@ -148,6 +149,12 @@ export function createPaletteCommands(
       label: "Enclose Selection",
       keys: "Mod-Alt-s",
       run: encloseSelection,
+    },
+    {
+      id: "dropdown-from-line",
+      label: "Turn Line into Dropdown",
+      keys: "Mod-Alt-d",
+      run: dropdownFromLine,
     },
     {
       id: "romaji-annotate",

@@ -217,6 +217,51 @@ body {
   padding: 0 !important;
 }
 
+.cm-dropdown-summary {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  margin-top: -0.25em !important;
+  cursor: pointer;
+}
+
+.cm-dropdown-summary::before {
+  display: inline-block;
+  margin-right: 0.35em;
+  text-decoration: none;
+}
+
+.cm-dropdown-summary-open::before {
+  content: "▼";
+}
+
+.cm-dropdown-summary-collapsed::before {
+  content: "▶";
+}
+
+.cm-dropdown-content {
+  margin-left: 0.3em !important;
+  padding-left: 1em !important;
+  border-left: 1px solid #000;
+}
+
+.cm-dropdown-content-start {
+  padding-top: 0.05em !important;
+  margin-top: 0.65em !important;
+}
+
+.cm-dropdown-content-end {
+  padding-bottom: 0.05em !important;
+  margin-bottom: 0.1em !important;
+}
+
+.cm-dropdown-after {
+  margin-top: 1.15em !important;
+}
+
+.cm-dropdown-close-hidden {
+  display: none !important;
+}
+
 .cm-gutters {
   display: none !important;
 }

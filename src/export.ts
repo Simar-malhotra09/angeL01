@@ -40,6 +40,20 @@ h3 { font-size: 1.15em; }
 p { margin: 0; }
 a { color: #b5624a; text-decoration: none; }
 a:hover { text-decoration: underline; }
+details { margin: -0.25em 0 1.15em; }
+summary {
+  cursor: pointer;
+  font-size: 1em;
+  width: fit-content;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+details > div {
+  margin: 0.65em 0 0 0.3em;
+  padding: 0.05em 0 0.05em 1em;
+  border-left: 1px solid #000;
+}
+details > div > :last-child { margin-bottom: 0.1em; }
 
 .x-link, .x-image {
   position: relative;

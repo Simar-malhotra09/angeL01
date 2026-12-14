@@ -20,6 +20,7 @@ That is it.
   - `$ ... $` for math inline in a sentence
   - `$$ ... $$` for a centred math block
   - ` ```typst ` blocks for full Typst excerpts
+- Nested dropdowns use `::> Summary` to open and `<::` to close; click the marker in the editor to collapse or expand the content.
 - Romaji under Japanese text: select a word/phrase, `Cmd + Opt + R`, and the romaji reading is inserted next to it (needs `cutlet` installed — `pipx install cutlet && pipx inject cutlet unidic-lite`). The romaji is plain text you can edit. On HTML export it renders as real `<ruby>` with the romaji under the Japanese.
 
 Example: This blog: [Who needs a runtime?](https://simar-malhotra09.github.io/writing/documents/who-needs-a-runtime.html) was written using angel.

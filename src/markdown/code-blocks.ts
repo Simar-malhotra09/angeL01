@@ -1,4 +1,6 @@
 import { escapeHtml } from "./markdown-to-html";
+import { CODE_FENCE_RE } from "./code-fences";
+export { maskCodeFences } from "./code-fences";
 
 export interface CodeBlockSnippet {
   token: string;
@@ -16,8 +18,6 @@ export interface ExtractedCodeBlocks {
 // leave ```typst fences in place for the typst pipeline. Line-anchored like the
 // markdown parser: the fence line may be indented up to 3 spaces, the info
 // string is one whitespace-free token, and trailing spaces after it are fine.
-const CODE_FENCE_RE = /^ {0,3}```([^\s`]*)[^\S\n]*\r?\n([\s\S]*?)^ {0,3}```[^\S\n]*$/gm;
-
 export function extractCodeBlocks(doc: string): ExtractedCodeBlocks {
   const blocks: CodeBlockSnippet[] = [];
   let nextId = 0;
@@ -32,14 +32,6 @@ export function extractCodeBlocks(doc: string): ExtractedCodeBlocks {
     return `\n${token}\n`;
   });
   return { template, blocks };
-}
-
-// Blanks out fenced regions (keeping newlines) so a later pass — the editor's
-// typst preview markers — sees nothing inside code. typst fences are expected
-// to already be consumed by the caller.
-export function maskCodeFences(doc: string): string {
-  CODE_FENCE_RE.lastIndex = 0;
-  return doc.replace(CODE_FENCE_RE, (full) => full.replace(/[^\n]/g, " "));
 }
 
 function codeBlockHtml(block: CodeBlockSnippet, inner?: string): string {
