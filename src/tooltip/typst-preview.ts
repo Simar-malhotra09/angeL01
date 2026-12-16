@@ -107,6 +107,34 @@ async function compileSnippet(
 }
 
 export const setTypstPreviewsEffect = StateEffect.define<ReadonlySet<string>>();
+interface TypstEditChange {
+  readonly from: number;
+  readonly editing: boolean;
+}
+
+const setTypstEditEffect = StateEffect.define<TypstEditChange>();
+
+const editingTypstField = StateField.define<ReadonlySet<number>>({
+  create() {
+    return new Set<number>();
+  },
+  update(value, tr) {
+    const mapped = new Set<number>();
+    for (const from of value) {
+      mapped.add(tr.changes.mapPos(from, -1));
+    }
+    for (const effect of tr.effects) {
+      if (effect.is(setTypstEditEffect)) {
+        if (effect.value.editing) {
+          mapped.add(effect.value.from);
+        } else {
+          mapped.delete(effect.value.from);
+        }
+      }
+    }
+    return mapped;
+  },
+});
 
 export const previewKeysField = StateField.define<PreviewState>({
   create() {
@@ -120,21 +148,14 @@ export const previewKeysField = StateField.define<PreviewState>({
       }
     }
     if (tr.docChanged) {
-      next = { keys: next.keys, seq: next.seq + 1 };
+      next = {
+        keys: currentTypstKeys(tr.newDoc.toString()),
+        seq: next.seq + 1,
+      };
     }
     return next;
   },
 });
-
-function formatStamp(at: number): string {
-  const time = new Date(at).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-  });
-  return `Last updated: ${time}`;
-}
 
 function appendDiagnostic(
   tip: HTMLElement,
@@ -187,82 +208,126 @@ function appendDiagnostic(
   tip.appendChild(block);
 }
 
-function fillTip(
-  badge: HTMLElement,
-  tip: HTMLElement,
+function renderPreview(
+  holder: HTMLElement,
   entry: PreviewEntry,
-  src: string,
+  marker: TypstMarker,
 ): void {
-  tip.textContent = "";
-  const label = badge.querySelector(".cm-typst-preview-label");
-  if (label !== null) {
-    label.textContent = entry.ok ? "preview" : "error";
-  }
-  badge.classList.toggle("cm-typst-preview-has-error", !entry.ok);
-
+  holder.textContent = "";
+  holder.classList.toggle("cm-typst-preview-has-error", !entry.ok);
   if (entry.ok) {
-    const holder = document.createElement("span");
-    holder.className = "cm-typst-preview-mathml";
     installMathmlStyles(entry.css);
     holder.innerHTML = entry.body;
-    tip.appendChild(holder);
-  } else if (entry.diagnostics !== undefined && entry.diagnostics.length > 0) {
-    const srcLines = src.split("\n");
-    for (const diagnostic of entry.diagnostics) {
-      appendDiagnostic(tip, diagnostic, srcLines);
-    }
-  } else {
-    const err = document.createElement("pre");
-    err.className = "cm-typst-preview-error";
-    err.textContent = entry.body;
-    tip.appendChild(err);
+    return;
   }
-
-  const stamp = document.createElement("div");
-  stamp.className = "cm-typst-preview-stamp";
-  stamp.textContent = formatStamp(entry.at);
-  tip.appendChild(stamp);
+  if (entry.diagnostics !== undefined && entry.diagnostics.length > 0) {
+    for (const diagnostic of entry.diagnostics) {
+      appendDiagnostic(holder, diagnostic, marker.src.split("\n"));
+    }
+    return;
+  }
+  const error = document.createElement("pre");
+  error.className = "cm-typst-preview-error";
+  error.textContent = entry.body;
+  holder.appendChild(error);
 }
 
-class TypstPreviewWidget extends WidgetType {
+function toggleEdit(view: EditorView, marker: TypstMarker, editing: boolean): void {
+  const effects = [
+    setTypstEditEffect.of({ from: marker.markFrom, editing }),
+  ];
+  view.dispatch({
+    effects,
+    selection: { anchor: editing ? marker.srcFrom : marker.markTo },
+  });
+  view.focus();
+}
+
+class TypstEditButton extends WidgetType {
+  constructor(
+    private readonly marker: TypstMarker,
+    private readonly editing: boolean,
+  ) {
+    super();
+  }
+
+  override eq(other: TypstEditButton): boolean {
+    return (
+      other.marker.key === this.marker.key &&
+      other.marker.markFrom === this.marker.markFrom &&
+      other.editing === this.editing
+    );
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cm-typst-edit-button";
+    button.textContent = this.editing ? "Preview" : "Edit";
+    button.setAttribute(
+      "aria-label",
+      this.editing ? "Preview Typst equation" : "Edit Typst equation",
+    );
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () =>
+      toggleEdit(view, this.marker, !this.editing),
+    );
+    return button;
+  }
+
+  override ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+class TypstArtifactWidget extends WidgetType {
   constructor(private readonly marker: TypstMarker) {
     super();
   }
 
-  override eq(other: TypstPreviewWidget): boolean {
-    return other.marker.key === this.marker.key;
+  override eq(other: TypstArtifactWidget): boolean {
+    return (
+      other.marker.key === this.marker.key &&
+      other.marker.markFrom === this.marker.markFrom
+    );
   }
 
-  override toDOM(): HTMLElement {
-    const badge = document.createElement("span");
-    badge.className = "cm-typst-preview";
+  override toDOM(view: EditorView): HTMLElement {
+    const wrapper = document.createElement(
+      this.marker.mode === "inline" ? "span" : "div",
+    );
+    wrapper.className = `cm-typst-artifact cm-typst-artifact-${this.marker.mode}`;
 
-    const label = document.createElement("span");
-    label.className = "cm-typst-preview-label";
-    label.textContent = "preview";
-    badge.appendChild(label);
+    const artifact = document.createElement("span");
+    artifact.className = "cm-typst-artifact-content";
+    wrapper.appendChild(artifact);
 
-    const tip = document.createElement("span");
-    tip.className = "cm-typst-preview-tip";
-    badge.appendChild(tip);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cm-typst-edit-button";
+    button.textContent = "Edit";
+    button.setAttribute("aria-label", "Edit Typst equation");
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () => toggleEdit(view, this.marker, true));
+    wrapper.appendChild(button);
 
     const key = this.marker.key;
     const cached = previewCache.get(key);
     if (cached !== undefined) {
-      fillTip(badge, tip, cached, this.marker.src);
+      renderPreview(artifact, cached, this.marker);
     } else {
-      tip.textContent = "compiling\u2026";
+      artifact.textContent = "Rendering…";
       void compileSnippet(this.marker.src, this.marker.mode).then((entry) => {
-        if (badge.isConnected) {
-          fillTip(badge, tip, entry, this.marker.src);
+        if (wrapper.isConnected) {
+          renderPreview(artifact, entry, this.marker);
         }
       });
     }
-    return badge;
+    return wrapper;
   }
 
-  override ignoreEvent(event: Event): boolean {
-    return event.type === "mousedown";
+  override ignoreEvent(): boolean {
+    return false;
   }
 }
 
@@ -271,22 +336,37 @@ function buildPreviewDecorations(state: EditorState): DecorationSet {
   if (keys.size === 0) {
     return Decoration.none;
   }
+  const editing = state.field(editingTypstField);
   const markers = findTypstMarkers(state.doc.toString());
   const builder = new RangeSetBuilder<Decoration>();
   for (const marker of markers) {
     if (keys.has(marker.key)) {
-      builder.add(
-        marker.markTo,
-        marker.markTo,
-        Decoration.widget({ widget: new TypstPreviewWidget(marker), side: 1 }),
-      );
+      if (editing.has(marker.markFrom)) {
+        builder.add(
+          marker.markTo,
+          marker.markTo,
+          Decoration.widget({
+            widget: new TypstEditButton(marker, true),
+            side: 1,
+          }),
+        );
+      } else {
+        builder.add(
+          marker.markFrom,
+          marker.markTo,
+          Decoration.replace({
+            widget: new TypstArtifactWidget(marker),
+            block: marker.mode !== "inline",
+          }),
+        );
+      }
     }
   }
   return builder.finish();
 }
 
 export const typstPreviewDecorations = EditorView.decorations.compute(
-  [previewKeysField],
+  [previewKeysField, editingTypstField],
   (state) => buildPreviewDecorations(state),
 );
 
@@ -305,49 +385,48 @@ export function currentTypstKeys(docText: string): Set<string> {
   return keys;
 }
 
+export function renderedTypstMarkers(state: EditorState): TypstMarker[] {
+  const { keys } = state.field(previewKeysField);
+  const editing = state.field(editingTypstField);
+  return findTypstMarkers(state.doc.toString()).filter(
+    (marker) => keys.has(marker.key) && !editing.has(marker.markFrom),
+  );
+}
+
 const typstPreviewTheme: Extension = EditorView.baseTheme({
-  ".cm-typst-preview": {
-    position: "relative",
-    display: "inline-block",
-    // reserve the width of the "preview" label so flipping to the bolder
-    // "error" label doesn't reflow the surrounding line
-    minWidth: "7ch",
-    textAlign: "center",
-    marginLeft: "6px",
-    padding: "0 5px",
-    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
-    fontSize: "11px",
-    lineHeight: "1.4",
-    color: "#b5624a",
-    border: "1px dotted #b5624a",
-    borderRadius: "4px",
-    cursor: "default",
-    userSelect: "none",
-    verticalAlign: "baseline",
+  ".cm-typst-artifact": { verticalAlign: "middle" },
+  ".cm-typst-artifact-inline": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
   },
-  ".cm-typst-preview-tip": {
-    display: "none",
-    position: "absolute",
-    bottom: "100%",
-    left: "0",
-    marginBottom: "4px",
-    zIndex: "50",
-    padding: "6px 8px",
+  ".cm-typst-artifact-display": {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "8px",
+    margin: "0.25em 0",
+  },
+  ".cm-typst-artifact-doc": { display: "block", margin: "0.25em 0" },
+  ".cm-typst-artifact-content": { display: "inline-block" },
+  ".cm-typst-artifact-display .cm-typst-artifact-content": {
+    flex: "1",
+    minWidth: "0",
+  },
+  ".cm-typst-edit-button": {
+    margin: "0 0 0 4px",
+    padding: "1px 5px",
+    border: "1px solid #c8c2b5",
+    borderRadius: "4px",
     background: "#faf8f4",
-    border: "1px solid #a39f92",
-    borderRadius: "4px",
-    maxWidth: "90vw",
-    maxHeight: "70vh",
-    overflow: "auto",
-    whiteSpace: "nowrap",
-    fontSize: "19px",
-    boxShadow: "0 2px 8px rgba(43, 40, 34, 0.15)",
+    color: "#6f6a5e",
+    font: '11px ui-monospace, "SF Mono", Menlo, monospace',
+    lineHeight: "1.4",
+    cursor: "pointer",
+    verticalAlign: "middle",
   },
-  ".cm-typst-preview:hover .cm-typst-preview-tip": {
-    display: "block",
-  },
-  ".cm-typst-preview-mathml math[display='block']": {
-    display: "block",
+  ".cm-typst-edit-button:hover": {
+    color: "#2b2822",
+    borderColor: "#8a8578",
   },
   ".cm-typst-preview-error": {
     margin: "0",
@@ -358,11 +437,7 @@ const typstPreviewTheme: Extension = EditorView.baseTheme({
     wordBreak: "break-word",
     maxWidth: "380px",
   },
-  ".cm-typst-preview-has-error": {
-    color: "#a03c28",
-    border: "1px solid #a03c28",
-    fontWeight: "600",
-  },
+  ".cm-typst-preview-has-error": { color: "#a03c28" },
   ".cm-typst-diag": {
     maxWidth: "420px",
     fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
@@ -403,19 +478,11 @@ const typstPreviewTheme: Extension = EditorView.baseTheme({
     color: "#6f6a5e",
     whiteSpace: "pre-wrap",
   },
-  ".cm-typst-preview-stamp": {
-    marginTop: "6px",
-    paddingTop: "4px",
-    borderTop: "1px solid #e3ded2",
-    color: "#8a8578",
-    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
-    fontSize: "10px",
-    whiteSpace: "normal",
-  },
 });
 
 export const typstPreviewExtension: Extension = [
   previewKeysField,
+  editingTypstField,
   typstPreviewTheme,
   typstPreviewDecorations,
 ];

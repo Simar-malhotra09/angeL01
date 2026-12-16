@@ -60,6 +60,8 @@ export function substituteTypst(html: string, swaps: readonly TypstSwap[]): stri
 export interface TypstMarker {
   mode: TypstSnippetMode;
   src: string;
+  markFrom: number;
+  srcFrom: number;
   markTo: number;
   key: string;
 }
@@ -80,9 +82,13 @@ export function findTypstMarkers(doc: string): TypstMarker[] {
     re.lastIndex = 0;
     masked = masked.replace(re, (full: string, src: string, offset: number) => {
       const cleaned = cleanup(src);
+      const openerLength =
+        mode === "inline" ? 1 : mode === "display" ? 2 : full.indexOf("\n") + 1;
       markers.push({
         mode,
         src: cleaned,
+        markFrom: offset,
+        srcFrom: offset + openerLength,
         markTo: offset + full.length,
         key: `${mode}:${cleaned}`,
       });

@@ -109,6 +109,57 @@ export function returnToDropdownLabel(view: EditorView): boolean {
   return true;
 }
 
+export function collapseAllDropdowns(view: EditorView): boolean {
+  const blocks = findDropdownBlocks(view.state.doc.toString());
+  if (blocks.length === 0) {
+    return false;
+  }
+
+  const topLevelBlocks = blocks.filter(
+    (block) =>
+      !blocks.some(
+        (parent) =>
+          parent.openLine < block.openLine && parent.closeLine > block.closeLine,
+      ),
+  );
+  const effects: StateEffect<{ from: number; to: number }>[] = [];
+  let selectionPosition: number | null = null;
+
+  for (const block of topLevelBlocks) {
+    const openingLine = view.state.doc.line(block.openLine + 1);
+    const closingLine = view.state.doc.line(block.closeLine + 1);
+    const range = { from: openingLine.to, to: closingLine.to };
+    if (foldedRangeAt(view, range.from, range.to) !== null) {
+      continue;
+    }
+
+    foldedRanges(view.state).between(range.from, range.to, (from, to) => {
+      if (from >= range.from && to <= range.to) {
+        effects.push(unfoldEffect.of({ from, to }));
+      }
+    });
+    effects.push(foldEffect.of(range));
+
+    if (
+      view.state.selection.ranges.some(
+        (selection) => selection.from <= range.to && selection.to >= range.from,
+      )
+    ) {
+      selectionPosition ??= openingLine.to;
+    }
+  }
+
+  if (effects.length > 0) {
+    view.dispatch({
+      effects,
+      ...(selectionPosition !== null
+        ? { selection: { anchor: selectionPosition } }
+        : {}),
+    });
+  }
+  return true;
+}
+
 function lineClasses(view: EditorView): Map<number, Set<string>> {
   const classes = new Map<number, Set<string>>();
   const add = (line: number, className: string): void => {

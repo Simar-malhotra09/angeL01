@@ -33,6 +33,7 @@ import { isInternalLink } from "../markdown/links";
 import { markdownDecorations } from "./formatting-decorations";
 import {
   dropdownExtension,
+  collapseAllDropdowns,
   jumpPastDropdownAtCursor,
   returnToDropdownLabel,
   toggleDropdownAtCursor,
@@ -276,6 +277,16 @@ export function createEditor(
     Prec.highest(
       EditorView.domEventHandlers({
         keydown: (event, keyView) => {
+          if (
+            event.altKey &&
+            event.code === "Digit0" &&
+            !event.shiftKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !getCM(keyView)?.state.vim?.insertMode
+          ) {
+            return collapseAllDropdowns(keyView);
+          }
           if (
             !event.shiftKey ||
             event.altKey ||

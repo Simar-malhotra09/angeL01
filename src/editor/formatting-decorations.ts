@@ -269,7 +269,7 @@ export const markdownDecorations = ViewPlugin.fromClass(
     constructor(view: EditorView) {
       this.view = view;
       this.decorations = buildDecorations(view);
-      view.dom.addEventListener("mousedown", this.onMouseDown);
+      view.dom.addEventListener("mousedown", this.onMouseDown, true);
       document.addEventListener("mouseup", this.onSelectSettled);
       window.addEventListener("blur", this.onSelectSettled);
     }
@@ -296,7 +296,7 @@ export const markdownDecorations = ViewPlugin.fromClass(
     }
 
     destroy(): void {
-      this.view.dom.removeEventListener("mousedown", this.onMouseDown);
+      this.view.dom.removeEventListener("mousedown", this.onMouseDown, true);
       document.removeEventListener("mouseup", this.onSelectSettled);
       window.removeEventListener("blur", this.onSelectSettled);
     }
